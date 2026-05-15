@@ -52,11 +52,13 @@ BUILD_ASSERT(STORAGE_CFG_VERSION <= UINT8_MAX, "STORAGE_CFG_VERSION is too large
 #define STORAGE_CFG_FLAGS                                                                          \
 	((IS_ENABLED(CONFIG_BT_SIGNING) ? BT_KEYS_CFG_SIGNING : 0) |                               \
 	 (IS_ENABLED(CONFIG_BT_SMP_SC_PAIR_ONLY) ? BT_KEYS_CFG_SC_PAIR_ONLY : 0) |                 \
-	 (IS_ENABLED(CONFIG_BT_KEYS_OVERWRITE_OLDEST) ? BT_KEYS_CFG_OVERWRITE_OLDEST : 0))
+	 (IS_ENABLED(CONFIG_BT_KEYS_OVERWRITE_OLDEST) ? BT_KEYS_CFG_OVERWRITE_OLDEST : 0) | \
+	 (IS_ENABLED(CONFIG_BT_KEYS_OVERWRITE_RANDOM) ? BT_KEYS_CFG_OVERWRITE_RANDOM : 0))
 BUILD_ASSERT(STORAGE_CFG_FLAGS < BIT(24), "STORAGE_CFG_FLAGS is too large");
 
 #if defined(CONFIG_BT_KEYS_OVERWRITE_OLDEST)
 static uint32_t aging_counter_val;
+#if defined(CONFIG_BT_KEYS_OVERWRITE_RANDOM)
 static struct bt_keys *last_keys_updated;
 
 struct key_data {
@@ -95,7 +97,9 @@ static bool key_is_in_use(uint8_t id)
 
 	return kdata.in_use;
 }
-#endif /* CONFIG_BT_KEYS_OVERWRITE_OLDEST */
+#endif
+
+#endif /* CONFIG_BT_KEYS_OVERWRITE_OLDEST*/
 
 void bt_keys_reset(void)
 {
@@ -156,6 +160,49 @@ struct bt_keys *bt_keys_get_addr(uint8_t id, const bt_addr_le_t *addr)
 	}
 
 #endif  /* CONFIG_BT_KEYS_OVERWRITE_OLDEST */
+
+#if defined(CONFIG_BT_KEYS_OVERWRITE_RANDOM)
+	if (first_free_slot == ARRAY_SIZE(key_pool)) {
+		struct bt_keys *random = NULL;
+		bt_addr_le_t random_addr;
+		int random_counter = 1;
+		// set a limit of tries for the random key candidate in case all random key candidates
+		// are in a connection with the device
+		const int RANDOM_COUNTER_LIMIT = (ARRAY_SIZE(key_pool) - 1) * 10;
+
+		// create random number between 0 and ARRAY_SIZE(key_pool) - 1
+		// this number becomes the index of the first random key candidate
+		// that might get deleted
+
+		while (random == NULL && random_counter < RANDOM_COUNTER_LIMIT) {
+			random_counter++;
+			int rand_index = sys_rand32_get() % ARRAY_SIZE(key_pool);
+
+			struct bt_keys *current = &key_pool[rand_index];
+			bool key_in_use = key_is_in_use(rand_index);
+
+			if (key_in_use) {
+				continue;
+			}
+
+			random = current;
+		}
+
+		if(random == NULL && random_counter == RANDOM_COUNTER_LIMIT) {
+			LOG_DBG("Unable to create keys for %s. Maybe all bonded addresses/devices are in an active connection", bt_addr_le_str(addr));
+			return NULL;
+		}
+
+		/* Use a copy as bt_unpair will clear the randomly picked key. */
+		bt_addr_le_copy(&random_addr, &random->addr);
+		bt_unpair(random->id, &random_addr);
+		if (bt_addr_le_eq(&random->addr, BT_ADDR_LE_ANY)) {
+			first_free_slot = random - &key_pool[0];
+		}
+	}
+
+#endif  /* CONFIG_BT_KEYS_OVERWRITE_RANDOM */
+
 	if (first_free_slot < ARRAY_SIZE(key_pool)) {
 		keys = &key_pool[first_free_slot];
 		keys->id = id;

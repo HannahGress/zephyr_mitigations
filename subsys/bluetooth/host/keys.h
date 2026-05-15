@@ -51,6 +51,7 @@ enum bt_keys_cfg_flags {
 	BT_KEYS_CFG_SIGNING = BIT(0),
 	BT_KEYS_CFG_SC_PAIR_ONLY = BIT(1),
 	BT_KEYS_CFG_OVERWRITE_OLDEST = BIT(2),
+	BT_KEYS_CFG_OVERWRITE_RANDOM = BIT(3),
 	/* BIT(24) and higher: Invalid. See STORAGE_CFG_FLAGS. */
 };
 
@@ -83,7 +84,7 @@ struct bt_keys {
 	uint8_t storage_start[0] __aligned(sizeof(void *));
 	/* cfg_version and cfg_flags total 4 octets to maintain struct alignment */
 	uint8_t cfg_version;
-	uint8_t cfg_flags[3];
+	uint8_t cfg_flags[4];
 	uint8_t enc_size;
 	uint8_t flags;
 	uint16_t keys;

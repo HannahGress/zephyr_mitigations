@@ -1212,4 +1212,12 @@ config BT_BUF_SYNC_EVT_POOL_COUNT
 	  based on application needs. The default value for sync event buf pool
 	  count would be 1.
 
+# BLE key management for IFA
+config BT_KEYS_OVERWRITE_RANDOM
+    bool "Overwrite randomly selected key if key storage is full"
+    help
+    	  If a pairing attempt occurs and the key storage is full then a key from
+    	  the set of not currently in use keys will be randomly selected
+    	  and overwritten by the pairing device.
+
 endmenu
